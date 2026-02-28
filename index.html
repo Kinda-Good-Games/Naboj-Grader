@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Náboj Full Contest Simulator</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f4f4;
+            padding: 20px;
+            display: grid;
+            grid-template-columns: 1fr 320px;
+            gap: 20px;
+        }
+
+        .main { background:white; padding:20px; border-radius:8px; }
+        .side { background:white; padding:20px; border-radius:8px; }
+        .log {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            width: 45%;
+            max-height: 300px;
+            background: #fff;
+            color: #333;
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+            overflow-y: auto;
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+            border: 1px solid #ddd;
+        }
+
+        .log .correct { color: green; }
+        .log .wrong { color: red; }
+        .log .info { color: blue; }
+
+        input, button, select {
+            padding: 8px;
+            margin: 5px 0;
+            width: 100%;
+        }
+
+        .timer {
+            font-size: 24px;
+            font-weight: bold;
+        }
+
+        .evaluation {
+            font-family: monospace;
+            font-size: 14px;
+        }
+
+        .active { color: blue; }
+        .solved { color: green; }
+        .locked { color: red; }
+        #palette {
+            display: flex;
+            gap: 5px;          /* space between buttons */
+            flex-wrap: wrap;    /* wrap to next line if needed */
+            margin-bottom: 10px;
+        }
+
+        #palette button {
+            padding: 4px 8px;   /* smaller buttons */
+            font-size: 16px;    /* adjust size */
+            width: auto;
+            flex: none;
+        }
+    </style>
+</head>
+<body>
+
+<div class="main">
+    <h1>Náboj Contest Simulator</h1>
+
+    <label for="year">Select NaBoj Year:</label>
+    <select id="year">
+        <option value="2025" selected>2025</option>
+        <option value="2023">2023</option>
+        <option value="2021">2021</option> 
+    </select>
+    <br>
+
+    <button onclick="startContest()" id="startBtn">Start Contest</button>
+
+    <div class="timer" id="timer">120:00</div>
+
+    <hr>
+
+    <label>
+        <input type="checkbox" id="unlockNext">
+        Unlock next problem when one locks
+    </label>
+
+    <hr>
+
+    <label>Problem Number:</label>
+    <input type="number" id="problem" min="1" max="53" disabled>
+
+    <label>Your Answer:</label>
+    <input type="text" id="answer" disabled>
+    <div id="palette">
+        <button onclick="insertSymbol('π')">π</button>
+        <button onclick="insertSymbol('√')">√</button>
+        <button onclick="insertSymbol('^')">^</button>
+        <button onclick="insertSymbol('·')">·</button>
+        <button onclick="insertSymbol('/')">/</button>
+        <button onclick="insertSymbol('°')">°</button>
+    </div> 
+    <button onclick="submitAnswer()" id="submitBtn" disabled>Submit</button>
+
+    <div id="message"></div>
+</div>
+
+<div class="side">
+    <h3>Status</h3>
+    <ul id="status"></ul>
+
+    <h3>Evaluation Queue</h3>
+    <div id="evaluations" class="evaluation"></div>
+</div>
+
+<div class="log" id="log"></div>
+
+<script> 
+const CONTEST_DURATION = 120*60; // seconds for testing
+const MAX_TRIES = 6;
+const EVAL_TIME = 30;
+
+let contestStarted = false;
+let startTime = null;
+let timerInterval = null;
+let submissionsCount = 1; // global submission index
+
+// Map of answers by year
+const answersByYear = {
+  "2025": {
+    1: "14325",
+    2: "14",
+    3: "9897989698",
+    4: "6",
+    5: "36",
+    6: "93",
+    7: "37",
+    8: "15",
+    9: "34",
+    10: "6075",
+    11: "60",
+    12: "8",
+    13: "30",
+    14: "800%",
+    15: "4098600",
+    16: "12",
+    17: "7.2",
+    18: "10",
+    20: "247",
+    21: "62",
+    22: "25π−12",
+    23: "70/3",
+    24: "34",
+    25: "2π/√3",
+    26: "13",
+    27: "24",
+    28: "225",
+    29: "360",
+    30: "33.75°",
+    31: "911",
+    32: "60",
+    33: "598",
+    34: "42",
+    36: "6/5",
+    38: "84",
+    40: "150",
+    41: "12",
+    42: "697",
+    43: "51",
+    44: "540/7",
+    45: "({2^100}·({4^100}-1))/3",
+    47: "2^975+2025·2^2999",
+    48: "√10",
+    49: "82",
+    52: "415",
+    53: "152",
+    54: "22/45",
+    55: "12274",
+    56: "5√2/2"
+  },
+  "2023": {
+    1:"34",
+    2:"505",
+    3:"7",
+    4:"54",
+    5:"120",
+    6:"8sqrt(2)",
+    7:"20",
+    8:"9",
+    9:"8",
+    10:"96",
+    11:"30",
+    12:"33",
+    13:"3566",
+    14:"189",
+    15:"5/2",
+    16:"204",
+    17:"44",
+    18:"12",
+    19:"977",
+    20:"840",
+    21:"3720",
+    22:"23",
+    23:"3720",
+    24:"840",
+    25:"30",
+    26:"18",
+    27:"672",
+    28:"4040",
+    29:"117",
+    30:"36pi",
+    31:"31",
+    32:"1/14",
+    33:"1",
+    34:"18",
+    35:"124",
+    36:"59",
+    37:"8,24",
+    38:"5/6sqrt(2)",
+    39:"720",
+    40:"12345",
+    41:"64",
+    42:"10",
+    43:"3/2",
+    44:"8",
+    45:"8/15",
+    46:"619737131179",
+    47:"103",
+    48:"28",
+    49:"15",
+    50:"27",
+    51:"72",
+    52:"87",
+    53:"27"
+  },
+  "2021": {
+    1: "58",       // Großmutter Alter 58 :contentReference[oaicite:1]{index=1}
+    2: "56",       // missing actual value on page → has to be filled manually [NOTE] 
+    3: "32",       // not shown on provided page
+    4: "90",
+    5: "6,25",
+    6: "9316",
+    7: "27",
+    8: "8081",     // Anzahl gleichseitiger Dreiecke im großen Dreieck :contentReference[oaicite:2]{index=2}
+    9: "75928",    // alternative answer snippet (ambiguity in page) :contentReference[oaicite:3]{index=3}
+    10: "853",
+    11: "75928",
+    12: "12",      // Reihe {Fn} enthält 2021 genau für 12 Werte :contentReference[oaicite:4]{index=4}
+    13: "510",     // Roboter Begegnungszeit in Sekunden :contentReference[oaicite:5]{index=5}
+    14: "42",      // Flächeninhalt des Dreiecks ABP :contentReference[oaicite:6]{index=6}
+    15: "107",     // Wert d für Restgleichheit :contentReference[oaicite:7]{index=7}
+    16: "3024",    // engl. archive solution :contentReference[oaicite:8]{index=8}
+    17: "√3/6",    // engl. archive solution ≈0.288675 :contentReference[oaicite:9]{index=9}
+    18: "2250",    // Cana machine liter Wein :contentReference[oaicite:10]{index=10}
+    19: "35",      // graue Fläche :contentReference[oaicite:11]{index=11}
+    20: "4044",    // Produkt & doppelte Summe :contentReference[oaicite:12]{index=12}
+    23: "15/4",    // Länge AB :contentReference[oaicite:13]{index=13}
+    24: "6375",    // Fläche Restrechteck :contentReference[oaicite:14]{index=14}
+    25: "10/3",    // Ringbreite w :contentReference[oaicite:15]{index=15}
+    26: "29030400",// kleinstmöglicher p :contentReference[oaicite:16]{index=16}
+    27: "8783",    // Anzahl Striche :contentReference[oaicite:17]{index=17}
+    33: "292929292",// smallest odd-length number divisible by 11 :contentReference[oaicite:18]{index=18}
+    35: "281",     // Summe aller Werte c :contentReference[oaicite:19]{index=19}
+    36: "21/40",   // Wahrscheinlichkeit beim Hauskauf :contentReference[oaicite:20]{index=20}
+    37: "-2",      // Summe aller Nullstellen :contentReference[oaicite:21]{index=21}
+    38: "312",     // Summe aller Primzahlen p :contentReference[oaicite:22]{index=22}
+    39: "5680",    // Szenarien wo jemand alle versteht :contentReference[oaicite:23]{index=23}
+    44: "4978",    // größtes n für perfekte Quadratzahl :contentReference[oaicite:24]{index=24}
+    45: "1021616", // Anzahl positive Koeffizienten :contentReference[oaicite:25]{index=25}
+    46: "26550",   // mögliche Wege :contentReference[oaicite:26]{index=26}
+    48: "5/8"      // Wahrscheinlichkeit :contentReference[oaicite:27]{index=27}
+  }, 
+};
+
+let answers = answersByYear["2023"]; // default
+let data = {solved: [], tries: {}, locked: [], submissions: []};
+
+
+function insertSymbol(sym){
+    const input = document.getElementById("answer");
+    input.value += sym;
+    input.focus();
+} 
+
+function equivalent(userAns, correctAns){
+    try {
+        // Evaluate numeric result if possible
+        return math.evaluate(userAns) === math.evaluate(correctAns);
+    } catch(e){
+        // fallback to string match if parsing fails
+        return normalize(userAns) === normalize(correctAns);
+    }
+}
+
+function formatTime(seconds){
+    const h = Math.floor(seconds/3600).toString().padStart(2,'0');
+    const m = Math.floor((seconds%3600)/60).toString().padStart(2,'0');
+    const s = (seconds%60).toString().padStart(2,'0');
+    return `[${h}:${m}:${s}]`;
+}
+
+function normalize(x){ return x.replace(/\s+/g,'').toLowerCase(); }
+
+function startContest(){
+    if(contestStarted) return;
+
+    const selectedYear = document.getElementById("year").value;
+    answers = answersByYear[selectedYear];
+
+    // reset data
+    data = {solved: [], tries: {}, locked: [], submissions: []};
+    submissionsCount = 1;
+    contestStarted = true;
+    startTime = Date.now();
+
+    document.getElementById("startBtn").disabled = true;
+    document.getElementById("year").disabled = true;
+    document.getElementById("problem").disabled = false;
+    document.getElementById("answer").disabled = false;
+    document.getElementById("submitBtn").disabled = false;
+    document.getElementById("log").innerHTML = "";
+    document.getElementById("evaluations").innerHTML = "";
+
+    // set max problem number dynamically
+    document.getElementById("problem").max = Object.keys(answers).length;
+
+    timerInterval = setInterval(updateTimer,1000);
+    updateStatus();
+}
+
+function updateTimer(){
+    const elapsed = Math.floor((Date.now()-startTime)/1000);
+    const remaining = CONTEST_DURATION - elapsed;
+
+    if(remaining <= 0){
+        clearInterval(timerInterval);
+        document.getElementById("timer").innerText="00:00";
+        document.getElementById("submitBtn").disabled=true;
+        return;
+    }
+
+    const m = Math.floor(remaining/60).toString().padStart(2,'0');
+    const s = (remaining%60).toString().padStart(2,'0');
+    document.getElementById("timer").innerText=`${m}:${s}`;
+}
+
+function getActive(){
+    return Object.keys(answers).map(Number)
+        .filter(p=>!data.solved.includes(p) && !data.locked.includes(p))
+        .sort((a,b)=>a-b)
+        .slice(0,6);
+}
+
+function submitAnswer(){
+    if(!contestStarted) return;
+
+    const p = parseInt(document.getElementById("problem").value);
+    const ans = normalize(document.getElementById("answer").value);
+
+    const active = getActive();
+    if(!active.includes(p)){
+        message("Problem is not active yet.","orange");
+        return;
+    }
+
+    if(data.tries[p] == MAX_TRIES){
+        message("You already reached submission limit.","red");
+        return;
+    }
+
+    const elapsedSec = Math.floor((Date.now() - startTime)/1000);
+    const timeSinceStart = formatTime(elapsedSec);
+
+    // Log received submission
+    log(`${timeSinceStart} Submission #${submissionsCount}: Problem ${p} → Received "${ans}"`, "info");
+
+    data.tries[p] = (data.tries[p]||0)+1;
+    const tryNum = data.tries[p];
+
+    const submission = {
+        problem: p,
+        answer: ans,
+        try: tryNum,
+        submitTime: Date.now(),
+        index: submissionsCount++,
+        resolved: false
+    };
+
+    data.submissions.push(submission);
+    evaluateSubmission(submission);
+
+    message("Submission received. Evaluating...","blue");
+}
+
+function evaluateSubmission(sub){
+    const id = setInterval(()=>{
+        const elapsed = Math.floor((Date.now()-sub.submitTime)/1000);
+        const remaining = EVAL_TIME - elapsed;
+        renderEvaluations();
+
+        if(remaining<=0){
+            clearInterval(id);
+            sub.resolved=true;
+            resolve(sub);
+            renderEvaluations();
+        }
+    },1000);
+}
+
+function resolve(sub){
+    const correct = normalize(answers[sub.problem]);
+    const elapsedSec = Math.floor((sub.submitTime - startTime)/1000);
+    const timeSinceStart = formatTime(elapsedSec);
+
+    if(sub.answer === correct){
+        data.solved.push(sub.problem);
+        log(`${timeSinceStart} Submission #${sub.index}: Problem ${sub.problem}, Try ${sub.try} → CORRECT`, "correct");
+        message("Correct!","green");
+    } else {
+        if(sub.try >= MAX_TRIES){
+            data.locked.push(sub.problem);
+            log(`${timeSinceStart} Submission #${sub.index}: Problem ${sub.problem}, Try ${sub.try} → LOCKED`, "wrong");
+            message("Locked.","red");
+        } else {
+            log(`${timeSinceStart} Submission #${sub.index}: Problem ${sub.problem}, Try ${sub.try} → WRONG ANSWER`, "wrong");
+            message("Wrong Answer.","red");
+        }
+    }
+
+    updateStatus();
+}
+
+function renderEvaluations(){
+    const div = document.getElementById("evaluations");
+    div.innerHTML="";
+    data.submissions.filter(s=>!s.resolved).forEach(s=>{
+        const elapsed = Math.floor((Date.now()-s.submitTime)/1000);
+        const remaining = EVAL_TIME - elapsed;
+        div.innerHTML += `Submission #${s.index}: Problem ${s.problem} (Try ${s.try}) → ${remaining}s<br>`;
+    });
+}
+
+function updateStatus(){
+    const ul=document.getElementById("status");
+    ul.innerHTML="";
+    Object.keys(answers).map(Number).sort((a,b)=>a-b).forEach(p=>{
+        const li=document.createElement("li");
+        if(data.solved.includes(p)){
+            li.className="solved";
+            li.innerText=`Problem ${p} ✔`;
+        }else if(data.locked.includes(p)){
+            li.className="locked";
+            li.innerText=`Problem ${p} ✖`;
+        }else if(getActive().includes(p)){
+            li.className="active";
+            li.innerText=`Problem ${p} (${data.tries[p]||0}/6)`;
+        }else{
+            li.innerText=`Problem ${p}`;
+        }
+        ul.appendChild(li);
+    });
+}
+
+function message(text,color){
+    const m=document.getElementById("message");
+    m.style.color=color;
+    m.innerText=text;
+}
+
+function log(text,type="info"){
+    const l=document.getElementById("log");
+    const span = document.createElement("span");
+    span.className = type;
+    span.innerText = text;
+    l.appendChild(span);
+    l.appendChild(document.createElement("br"));
+    l.scrollTop = l.scrollHeight;
+}
+</script>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/11.12.0/math.min.js"> 
+</script>
+</body>
+</html>
